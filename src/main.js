@@ -760,7 +760,7 @@ try {
       const focusKey = app.contains(focus) && (focus.id ? '#' + CSS.escape(focus.id) :
         focus.dataset.key ? '[data-key="' + CSS.escape(focus.dataset.key) + '"]' : null);
       const previous = first ? emptySave() : game.save;
-      const merged = mergeShared(previous, state);
+      const merged = mergeShared(previous, state, game.scenario.puzzles.length);
       if (!first && JSON.stringify(merged) === JSON.stringify(previous)) return;
       game.restoreSession(merged);
       presentedLanRoom = id;

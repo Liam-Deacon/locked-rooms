@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
-      - run: npm test && node --test lan-test/host.test.mjs
+      - run: npm test && node --test lan-test/*.test.mjs
       - run: npm run build
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
