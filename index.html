@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Three original escape rooms to play in your browser: a country house mystery, a drifting starship and an art deco night train." />
+    <meta name="theme-color" content="#12100e" />
+    <title>The Locked Rooms</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312100e'/%3E%3Ccircle cx='16' cy='12' r='5' fill='%23d9b26a'/%3E%3Cpath d='M13 14h6l2 12H11z' fill='%23d9b26a'/%3E%3C/svg%3E" />
+    <style>
+      body { margin: 0; background: #12100e; color: #f3ebdd; font-family: Georgia, serif; }
+      .loading { min-height: 100vh; display: grid; place-content: center; gap: 0.75rem; padding: 1.5rem; text-align: center; }
+      .loading h1 { margin: 0; font-weight: 400; letter-spacing: 0.04em; }
+      .loading p { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <main class="loading">
+        <h1>The Locked Rooms</h1>
+        <p role="status">Turning the key…</p>
+        <noscript><p>These rooms need JavaScript and WebAssembly. Please switch JavaScript on and reload.</p></noscript>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
