@@ -166,6 +166,8 @@ function lobby() {
           null,
           'The estimate allows five to seven minutes for each puzzle, including reading and talking it over. There is no clock and no penalty, so stop whenever you like and carry on later.',
         ),
+        h('h2', null, 'About'),
+        h('p', { class: 'muted' }, 'Merry Christmas Sunshine'),
         h('h2', null, 'Your saves'),
         h(
           'p',
