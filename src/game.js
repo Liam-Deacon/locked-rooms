@@ -70,7 +70,9 @@ export function whyNotReady(puzzle, value) {
   }
 }
 
-export function createGame(engine, scenario, storage) {
+// `onEvent` hears about actions taken on this device, after they are saved.
+// Loading a save or receiving co-op progress never calls it.
+export function createGame(engine, scenario, storage, onEvent = () => {}) {
   const s = scenario.index;
   const puzzleById = new Map(scenario.puzzles.map((puzzle) => [puzzle.id, puzzle]));
   const objectById = new Map(scenario.objects.map((object) => [object.id, object]));
@@ -172,6 +174,11 @@ export function createGame(engine, scenario, storage) {
   const objectsIn = (locationId) =>
     scenario.objects.filter((object) => object.location === locationId && objectOpen(object));
 
+  function currentLocation() {
+    const id = save.location;
+    return id && locationById.has(id) && locationOpen(id) ? id : scenario.locations[0].id;
+  }
+
   return {
     scenario,
     get save() {
@@ -207,19 +214,20 @@ export function createGame(engine, scenario, storage) {
     isAsked: (object, topic) => save.asked.includes(topicKey(object, topic)),
 
     start() {
+      const first = !save.started;
       save.started = true;
       persist();
+      if (first) onEvent({ type: 'start' });
     },
     moveTo(locationId) {
       if (!locationOpen(locationId)) return false;
+      const moved = locationId !== currentLocation();
       save.location = locationId;
       persist();
+      if (moved) onEvent({ type: 'move', location: locationById.get(locationId) });
       return true;
     },
-    currentLocation() {
-      const id = save.location;
-      return id && locationById.has(id) && locationOpen(id) ? id : scenario.locations[0].id;
-    },
+    currentLocation,
     // Returns the item found, if this is the first look.
     examine(object) {
       if (!objectOpen(object)) return null;
@@ -239,8 +247,13 @@ export function createGame(engine, scenario, storage) {
       if (unfinished) return { result: null, message: unfinished };
 
       const text = encodeAnswer(puzzle, value);
+      const closed = scenario.locations.filter((location) => !locationOpen(location.id));
       const result = engine.submit(s, puzzle.index, text);
       persist();
+      if (result === RESULT.SOLVED) {
+        const opened = closed.some((location) => locationOpen(location.id));
+        onEvent({ type: 'solved', opened, complete: engine.isComplete(s) });
+      }
       if (result !== RESULT.WRONG) return { result, message: '' };
 
       const tries = engine.attempts(s, puzzle.index);

@@ -23,7 +23,8 @@ export const button = (label, onclick, props = {}) => h('button', { type: 'butto
 function table({ caption, head, rows }) {
   return h(
     'div',
-    { class: 'table-wrap', role: 'region', 'aria-label': caption, tabindex: '0' },
+    // A table with many columns is laid out row by row on a narrow screen.
+    { class: `table-wrap${head.length > 5 ? ' broad' : ''}`, role: 'region', 'aria-label': caption, tabindex: '0' },
     h(
       'table',
       null,
@@ -33,7 +34,7 @@ function table({ caption, head, rows }) {
         'tbody',
         null,
         rows.map((row) =>
-          h('tr', null, row.map((cell, i) => (i === 0 ? h('th', { scope: 'row' }, cell) : h('td', null, cell)))),
+          h('tr', null, row.map((cell, i) => (i === 0 ? h('th', { scope: 'row' }, cell) : h('td', { 'data-head': head[i] }, cell)))),
         ),
       ),
     ),

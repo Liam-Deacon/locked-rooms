@@ -810,6 +810,7 @@ export default {
         {
           id: 'head',
           label: 'Her head turns',
+          offset: -1,
           options: [
             { id: 'left', label: 'to the left' },
             { id: 'forward', label: 'straight ahead' },
@@ -819,6 +820,7 @@ export default {
         {
           id: 'wing',
           label: 'Raised wing',
+          offset: -1,
           options: [
             { id: 'left', label: 'the one on the left' },
             { id: 'both', label: 'both of them' },

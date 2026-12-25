@@ -28,6 +28,9 @@ test('LAN host serves WASM and shares validated puzzle progress across two clien
  });
  const start=await fetch(origin+'/'); assert.equal(start.status,200);
  const wasm=await fetch(origin+'/engine.wasm');assert.equal(wasm.headers.get('content-type'),'application/wasm');
+ const part=await fetch(origin+'/',{headers:{Range:'bytes=7-11'}});assert.equal(part.status,206);
+ assert.equal(part.headers.get('content-range'),'bytes 7-11/20');assert.equal(await part.text(),'Ready');
+ assert.equal((await fetch(origin+'/',{headers:{Range:'bytes=20-'}})).status,416);
  assert.equal((await fetch(origin+'/%2e%2e/outside.txt')).status,404);
  const path=origin+'/lan/state/manor';
  const options={'X-Room-Code':code};

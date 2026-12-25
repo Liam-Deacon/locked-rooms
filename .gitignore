@@ -1,6 +1,7 @@
 node_modules/
 dist/
 src/generated/
+.shots/
 .DS_Store
 *.log
 .env

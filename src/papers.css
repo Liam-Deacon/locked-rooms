@@ -1,0 +1,157 @@
+/* What each written thing is made of. See papers.js for which is which. */
+
+.paper {
+  --ink: #2a2118;
+  --rule: rgb(90 60 30 / 0.28);
+  position: relative;
+  width: fit-content;
+  min-width: min(100%, 22rem);
+  max-width: 100%;
+  margin: 0 auto 1rem;
+  padding: clamp(1rem, 4cqw, 2rem);
+  color: var(--ink);
+  background: linear-gradient(135deg, #fbf2dc, #ecdcb8);
+  border-radius: 2px;
+  box-shadow: 0 1.25rem 2.5rem rgb(0 0 0 / 0.55), inset 0 0 3rem rgb(140 90 30 / 0.16);
+  font-size: 1.1875rem;
+  line-height: 1.55;
+}
+
+.paper > :last-child,
+.paper blockquote:last-child { margin-bottom: 0; }
+.paper h3 { margin-bottom: 0.75rem; color: inherit; font-size: 1.5rem; text-align: center; }
+.paper ul { margin: 0; padding-left: 1.2em; }
+.paper li { margin-bottom: 0.45em; }
+.paper .table-wrap { margin: 0; }
+.paper table { width: 100%; }
+.paper caption { color: inherit; font-size: 1.25rem; text-align: center; opacity: 0.85; }
+.paper th,
+.paper td { padding: 0.45rem 0.9rem 0.45rem 0; border-color: var(--rule); }
+.paper :is(th, td):last-child { padding-right: 0; }
+.paper thead th { color: inherit; opacity: 0.75; }
+.paper :focus-visible { outline-color: #8a5a20; }
+
+.swatches { display: inline-flex; gap: 0.25rem; margin-right: 0.6rem; vertical-align: -0.15em; }
+.swatches i { width: 1.15em; height: 1.15em; border: 1px solid rgb(0 0 0 / 0.45); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff9, transparent 45%), var(--tone); }
+
+/* ---- Cards, letters and notes ---- */
+
+.paper.card { padding: clamp(1.25rem, 5cqw, 2.5rem); background: linear-gradient(135deg, #fffaf0, #f1e6cc); border-radius: 4px; }
+.paper.gilt blockquote { font-family: var(--display); font-size: 1.5rem; text-align: center; }
+.paper.gilt { outline: 2px solid #c79a45; outline-offset: -0.8rem; }
+.paper.copperplate { font-family: 'Snell Roundhand', 'Apple Chancery', 'Segoe Script', Georgia, cursive; font-size: 1.5rem; line-height: 1.5; }
+.paper.kitchen { background: linear-gradient(135deg, #f7efdc, #e2d2ae); }
+.paper.greenink { --ink: #14502f; font-style: italic; }
+.paper.bluecard { --ink: #e4ebf7; --rule: rgb(220 230 250 / 0.3); background: linear-gradient(135deg, #2b4684, #17264f); border: 1px solid #b9c6de; }
+.paper.menu { padding-inline: clamp(1.5rem, 7cqw, 3.5rem); border: 3px double #b98a33; text-align: center; }
+.paper.menu caption { font-family: var(--display); font-size: 2rem; }
+.paper.menu td:last-child { color: #a8761c; font-size: 1.375rem; white-space: nowrap; }
+
+.paper.note,
+.paper.sticky,
+.paper.tag,
+.paper.slip { font-family: 'Bradley Hand', 'Segoe Print', 'Marker Felt', Georgia, cursive; font-size: 1.3125rem; font-weight: 600; }
+.paper.note { rotate: -0.6deg; }
+.paper.creased { background: linear-gradient(90deg, transparent 49.7%, rgb(110 80 40 / 0.35) 50%, transparent 50.4%), linear-gradient(transparent 49.6%, rgb(110 80 40 / 0.35) 50%, transparent 50.5%), linear-gradient(135deg, #f8edd2, #e6d3a8); }
+.paper.pencil { --ink: #4a4a52; }
+.paper.typed,
+.paper.telegram { font-family: 'American Typewriter', 'Courier New', monospace; font-size: 1.0625rem; font-weight: 500; }
+.paper.guide { font-family: var(--body); font-size: 1.0625rem; font-weight: 400; background: linear-gradient(135deg, #f0f4e2, #d9e4c0); }
+.paper.pinned::before { content: ''; position: absolute; top: -0.4rem; left: 50%; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffb8a8, #c43a2a 55%, #6a1810); box-shadow: 0 3px 5px rgb(0 0 0 / 0.5); }
+
+.paper.telegram { padding-top: 4rem; background: repeating-linear-gradient(transparent 0 2.4rem, rgb(120 90 40 / 0.12) 2.4rem 2.45rem), #f0e0b4; border: 1px solid #a88a4a; letter-spacing: 0.02em; }
+.paper.telegram::before { content: 'TELEGRAM'; position: absolute; inset: 0.8rem 1rem auto; padding-bottom: 0.35rem; border-bottom: 2px solid #7a2a22; color: #7a2a22; font: 700 1.25rem/1.2 Georgia, serif; letter-spacing: 0.35em; text-align: center; }
+
+.paper.slip { padding-top: 2.5rem; background: linear-gradient(#fdf8e8, #efe4c4); clip-path: polygon(0 0, 100% 0, 100% 97%, 94% 100%, 88% 97%, 82% 100%, 76% 97%, 70% 100%, 64% 97%, 58% 100%, 52% 97%, 46% 100%, 40% 97%, 34% 100%, 28% 97%, 22% 100%, 16% 97%, 10% 100%, 4% 97%, 0 99%); }
+
+.paper.sticky { background: linear-gradient(160deg, #fbe88c, #f0cf52); rotate: 0.8deg; }
+.paper.many { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; width: 100%; padding: 0; background: none; box-shadow: none; rotate: none; }
+.paper.many blockquote { flex: 1 1 14rem; margin: 0; padding: 1.25rem; background: linear-gradient(160deg, #fbe88c, #f0cf52); box-shadow: 0 0.75rem 1.5rem rgb(0 0 0 / 0.5); }
+.paper.many blockquote:nth-child(2) { background: linear-gradient(160deg, #c9ecd0, #96cda4); rotate: 1deg; }
+.paper.many blockquote:nth-child(3) { background: linear-gradient(160deg, #cfe0f8, #9cbbe6); rotate: -1deg; }
+.paper.sketch blockquote { background: linear-gradient(160deg, #fbf6e8, #e9dfc6); }
+
+.paper.tag { padding-left: 4rem; --ink: #b2400a; background: linear-gradient(135deg, #f3e6c4, #dcc592); clip-path: polygon(2.4rem 0, 100% 0, 100% 100%, 2.4rem 100%, 0 70%, 0 30%); }
+.paper.tag::before { content: ''; position: absolute; top: calc(50% - 0.6rem); left: 1.3rem; width: 1.2rem; height: 1.2rem; border: 4px solid #a8803a; border-radius: 50%; background: #1a1614; }
+
+/* ---- Books and ledgers ---- */
+
+.paper.book { padding-inline: clamp(1.25rem, 5cqw, 3rem); background: linear-gradient(90deg, rgb(70 40 10 / 0.35), transparent 6% 94%, rgb(70 40 10 / 0.22)), linear-gradient(#f9efd6, #eeddb6); border: solid #5a2e1c; border-width: 0.35rem 0.35rem 0.5rem; }
+.paper.stained { background: radial-gradient(circle at 84% 18%, transparent 3.1rem, rgb(120 70 20 / 0.42) 3.2rem 3.5rem, transparent 3.7rem), linear-gradient(#f9efd6, #eeddb6); }
+.paper.ledger { font-style: italic; background: repeating-linear-gradient(transparent 0 2.05rem, rgb(60 90 140 / 0.24) 2.05rem 2.1rem), linear-gradient(90deg, transparent 2.2rem, rgb(180 50 40 / 0.4) 2.2rem 2.28rem, transparent 2.3rem), #f6ecd0; padding-left: 3rem; }
+.paper.chart-roll { padding-block: 3rem; font-style: italic; background: linear-gradient(#a88a56, #f4e6c2 1.4rem calc(100% - 1.4rem), #a88a56); }
+.paper.print { font-variant-numeric: tabular-nums; background: linear-gradient(135deg, #f4f0e4, #ddd4bd); }
+.paper.print caption { font-weight: 700; letter-spacing: 0.08em; }
+
+/* Spines along a shelf. */
+.paper.shelf { width: 100%; padding: 1rem; --ink: #f6ead0; --rule: transparent; background: linear-gradient(#2a170d, #4a2a18); border: solid #6b4024; border-width: 0.5rem 0.5rem 0.9rem; }
+.shelf tbody { display: grid; gap: 0.4rem; }
+.shelf tbody tr { display: grid; grid-template-columns: minmax(8rem, 1fr) 2.2fr; align-items: center; }
+.shelf thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.shelf tbody th { padding: 0.45rem 0.8rem; background: linear-gradient(#0005, #fff2 18%, transparent 40%, #0006), var(--spine, #7a3a2a); border: solid #e0b65a; border-width: 0 0.2rem; font-family: var(--display); }
+.shelf tbody td { padding-left: 0.9rem; font-style: italic; }
+.shelf tr:nth-child(2) { --spine: #3f6350; }
+.shelf tr:nth-child(3) { --spine: #2c3f6a; }
+.shelf tr:nth-child(4) { --spine: #80602a; }
+.shelf tr:nth-child(5) { --spine: #5d2a48; }
+.shelf tr:nth-child(6) { --spine: #3c5238; }
+.shelf tr:nth-child(7) { --spine: #70302c; }
+.shelf tr:nth-child(8) { --spine: #35586a; }
+
+.paper.bottles { width: min(100%, 34rem); background: linear-gradient(#0b0d18, #2a2f4c 60%, #0b0d18); border-color: #b98a33; }
+.bottles ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; padding: 0; list-style: none; }
+.bottles li { display: grid; justify-items: center; align-content: end; gap: 0.4rem; margin: 0; text-align: center; }
+.bottles .swatches { margin: 0; }
+.bottles .swatches i { width: 2.6rem; height: 6.5rem; border: 2px solid #ffffff55; border-radius: 0.5rem; clip-path: polygon(34% 0, 66% 0, 66% 22%, 100% 36%, 100% 100%, 0 100%, 0 36%, 34% 22%); background: linear-gradient(90deg, #fff6 8%, transparent 22%, transparent 78%, #0006), linear-gradient(#0000 0 30%, var(--tone) 30%); }
+
+/* ---- Metal, slate and glass ---- */
+
+.paper.brass { padding: clamp(1.25rem, 5cqw, 2.25rem); --ink: #3a2208; background: linear-gradient(115deg, #b57d2c, #f3d58c 22%, #c8923c 45%, #f0cf82 68%, #a8701f); border: 1px solid #6a4210; border-radius: 6px; font-family: var(--display); font-size: 1.25rem; text-align: center; text-shadow: 0 1px 0 rgb(255 240 200 / 0.6); }
+.paper.brass::before,
+.paper.steel::before { content: ''; position: absolute; inset: 0.55rem; pointer-events: none; background: radial-gradient(circle, #0009 28%, transparent 32%) 0 0 / 0.7rem 0.7rem no-repeat, radial-gradient(circle, #0009 28%, transparent 32%) 100% 0 / 0.7rem 0.7rem no-repeat, radial-gradient(circle, #0009 28%, transparent 32%) 0 100% / 0.7rem 0.7rem no-repeat, radial-gradient(circle, #0009 28%, transparent 32%) 100% 100% / 0.7rem 0.7rem no-repeat; }
+
+.paper.slate { --ink: #eef2ee; padding: 2rem; background: radial-gradient(ellipse at 30% 20%, #43494f, #23272c); border: 1rem solid #8a5a34; border-radius: 6px; font-family: Chalkduster, 'Segoe Print', Georgia, cursive; }
+
+.paper.steel { --ink: #1c242c; --rule: rgb(20 30 40 / 0.3); background: linear-gradient(105deg, #93a1ad, #dde5ea 30%, #a5b3be 55%, #d3dce2 80%, #8a98a4); border-radius: 6px; font-weight: 600; text-shadow: 0 1px 0 rgb(255 255 255 / 0.5); }
+.paper.hazard { border-top: 1rem solid; border-image: repeating-linear-gradient(-45deg, #f0b020 0 1rem, #1a1a1a 1rem 2rem) 16; }
+
+.paper.laminate { --ink: #14303a; background: linear-gradient(120deg, transparent 30%, #fffb 38%, transparent 46%), linear-gradient(135deg, #eafaf6, #c6e6e2); border: 0.4rem solid rgb(255 255 255 / 0.55); border-radius: 0.9rem; }
+
+.paper.screen { --ink: #c9fbf2; --rule: rgb(120 230 215 / 0.3); background: repeating-linear-gradient(transparent 0 3px, rgb(120 230 215 / 0.05) 3px 4px), radial-gradient(ellipse at 50% 30%, #0f3a44, #061419); border: 1px solid #5cc9bd; border-radius: 0.6rem; box-shadow: 0 0 2.5rem rgb(80 220 200 / 0.25), inset 0 0 2rem rgb(80 220 200 / 0.12); font-variant-numeric: tabular-nums; }
+.paper.screen :focus-visible { outline-color: var(--accent); }
+.paper.pulses td { color: #ffd873; font-size: 1.5rem; letter-spacing: 0.1em; text-shadow: 0 0 0.6rem #ffb020; white-space: nowrap; }
+
+.paper.painted { --ink: #f4fbfb; --rule: rgb(255 255 255 / 0.3); background: linear-gradient(135deg, #3d6474, #24404e); border-radius: 0; }
+.paper.grid td,
+.paper.grid th { padding: 0.35rem; border: 1px solid var(--rule); font-size: clamp(1.25rem, 5cqw, 1.75rem); text-align: center; }
+.paper.grid thead th,
+.paper.grid tbody th { color: #ffd98a; opacity: 1; }
+
+.paper.labels { --ink: #2b2620; background: linear-gradient(135deg, #f6f0dc, #ddd0ac); }
+
+@container stage (max-width: 32rem) {
+  .paper { padding: 1rem; font-size: 1.0625rem; }
+  .paper.telegram { padding-top: 3.5rem; font-size: 1rem; }
+  .paper.ledger { padding-left: 2.6rem; }
+  .paper th,
+  .paper td { padding-right: 0.5rem; }
+  .paper.copperplate { font-size: 1.375rem; }
+  .paper.note,
+  .paper.sticky,
+  .paper.tag,
+  .paper.slip { font-size: 1.1875rem; }
+  .paper.typed { font-size: 1rem; }
+  .paper.pulses td { font-size: 1.25rem; letter-spacing: 0; }
+  .shelf tbody tr { grid-template-columns: minmax(0, 1fr); }
+  .shelf tbody td { padding: 0.3rem 0.6rem 0.5rem; }
+
+  /* Many columns of words become a block for each row, with every heading beside
+     its word. The letter grid stays a grid, because its rows and columns matter. */
+  .paper.ledger:has(.broad) { padding-left: 1rem; background: #f6ecd0; }
+  .ledger .broad :is(table, tbody, caption) { display: block; }
+  .ledger .broad thead { display: none; }
+  .ledger .broad tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem 0.6rem; padding: 0.6rem 0; border-top: 1px solid var(--rule); }
+  .ledger .broad :is(th, td) { padding: 0; border: 0; }
+  .ledger .broad th { grid-column: 1 / -1; font-size: 1.125rem; }
+  .ledger .broad td::before { content: attr(data-head); display: block; font-size: 0.875rem; font-style: normal; opacity: 0.75; }
+}

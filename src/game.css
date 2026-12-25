@@ -1,0 +1,501 @@
+/* The game screen: one picture that fills the window, with slim controls round
+   it. Close-ups lie over the picture, and scroll by themselves. */
+
+/* ---- The opening picture ---- */
+
+.cover {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+.cover .art { position: absolute; inset: 0; aspect-ratio: auto; }
+
+.cover-text {
+  position: relative;
+  z-index: 2;
+  align-self: end;
+  width: min(100%, 48rem);
+  padding: 9rem clamp(1.25rem, 5vw, 4rem) calc(clamp(1.25rem, 4vw, 3rem) + env(safe-area-inset-bottom));
+  padding-left: calc(clamp(1.25rem, 5vw, 4rem) + env(safe-area-inset-left));
+}
+
+.cover::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.92), rgb(0 0 0 / 0.55) 45%, transparent 80%);
+  pointer-events: none;
+}
+
+.cover h1 { font-size: clamp(2.25rem, 7vw, 4.5rem); }
+.cover .goal { max-width: 34rem; font-size: 1.1875rem; }
+
+.tale { max-width: 40rem; margin-top: 1rem; }
+
+summary { min-height: 44px; padding: 0.6rem 0; cursor: pointer; }
+
+/* ---- Layout ---- */
+
+body.playing { overflow: hidden; -webkit-tap-highlight-color: transparent; }
+
+.game {
+  position: fixed;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template: 'hud' auto 'stage' minmax(0, 1fr) 'places' auto / minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  color: var(--text);
+  background: var(--bg);
+}
+
+.hud {
+  position: relative;
+  z-index: 8;
+  grid-area: hud;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem clamp(0.5rem, 2vw, 1.25rem);
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--line), 0 0.5rem 1rem rgb(0 0 0 / 0.35);
+}
+
+.hud .button,
+.hud button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 44px; padding: 0.4rem 0.75rem; }
+
+.icon { flex: none; width: 1.375rem; height: 1.375rem; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.hud .place { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; }
+.hud h1 { margin: 0 0.25rem; font-size: clamp(1.0625rem, 2.2vw, 1.5rem); line-height: 1.15; }
+.hud .progress { flex: 0 1 13rem; }
+.hud .progress span { font-size: 0.9375rem; }
+.plain { flex: none; background: none; border-color: transparent; }
+
+.menu { position: relative; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+
+.menu-body {
+  position: absolute;
+  z-index: 9;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  display: grid;
+  gap: 0.5rem;
+  width: min(21rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 5rem);
+  padding: 1rem;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.6);
+}
+
+.menu-body > button,
+.menu-body [data-lan-mount] button { width: 100%; }
+.menu-body .motion-choice { margin: 0; }
+
+.places { z-index: 7; grid-area: places; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+
+.places ul {
+  display: flex;
+  gap: 0.4rem;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0.4rem clamp(0.5rem, 2vw, 1.25rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.places li { flex: none; }
+.places button,
+.places .locked { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0.4rem 0.9rem; font-size: 1rem; white-space: nowrap; border-radius: var(--radius); }
+.places button { background: none; border-color: transparent; }
+.places button[aria-current] { color: var(--accent); background: var(--raised); box-shadow: inset 0 -3px 0 var(--accent); }
+.places .locked { position: relative; color: var(--muted); }
+.places .locked .icon { width: 1rem; height: 1rem; opacity: 0.8; }
+.places .new { margin: 0; }
+
+/* ---- The room ---- */
+
+.stage {
+  position: relative;
+  grid-area: stage;
+  overflow: hidden;
+  container: stage / size;
+  background: #050406;
+}
+
+.pan { position: absolute; inset: 0; display: flex; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.pan::-webkit-scrollbar { display: none; }
+.pan[inert] { overflow: hidden; }
+
+/* The picture fills the height, and a narrow screen looks along it. A wide one
+   may lose a little sky and floor, but never more than a twentieth of each. */
+.world {
+  --w: max(177.78cqh, min(100cqw, 195.5cqh));
+  position: relative;
+  flex: none;
+  width: var(--w);
+  aspect-ratio: 16 / 9;
+  margin: calc((100cqh - var(--w) * 0.5625) / 2) auto;
+  transform-origin: var(--zx) var(--zy);
+}
+
+.world > canvas,
+.ghost > canvas { display: block; width: 100%; height: 100%; }
+
+.close-up .world { transform: scale(2); }
+.close-up .spots { visibility: hidden; }
+
+.ghost { position: absolute; z-index: 3; pointer-events: none; transform-origin: var(--zx, 50%) var(--zy, 50%); }
+
+.spots { margin: 0; padding: 0; list-style: none; }
+
+.spot {
+  position: absolute;
+  translate: -50% -50%;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0.75rem;
+}
+
+/* Whatever can be pressed catches the light. */
+.spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: auto;
+  background: radial-gradient(circle, #fff 20%, var(--accent) 60%);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  opacity: 0.5;
+}
+
+.spot.fresh::before { width: 2.25rem; height: 2.25rem; opacity: 1; }
+
+.spot.puzzle::before {
+  width: 1.5rem;
+  height: 1.5rem;
+  background: radial-gradient(circle, #fff 26%, transparent 30% 48%, var(--accent) 52%);
+  clip-path: circle(50%);
+}
+
+.spot.puzzle.fresh::before { width: 1.875rem; height: 1.875rem; }
+
+.spot.exit::before {
+  width: 1.75rem;
+  height: 1.75rem;
+  background: #fff;
+  clip-path: polygon(50% 12%, 92% 54%, 78% 68%, 50% 40%, 22% 68%, 8% 54%);
+  opacity: 0.6;
+}
+
+.spot.locked::before { opacity: 0.28; }
+
+.spot::after { content: ''; position: absolute; inset: 0; border: 2px solid transparent; border-radius: inherit; }
+.spot:hover:not(:disabled)::after,
+.spot:focus-visible::after { border-color: var(--accent); box-shadow: 0 0 1.5rem rgb(255 230 170 / 0.35), inset 0 0 1.5rem rgb(255 230 170 / 0.2); }
+.spot:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+.spot-name {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.25rem 0.7rem;
+  translate: -50% 0;
+  color: #fff;
+  background: rgb(10 8 10 / 0.86);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 1rem;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.spot-name small { color: var(--accent); }
+.spot[data-low] .spot-name { top: auto; bottom: calc(100% + 0.4rem); }
+.spot[data-side='left'] .spot-name { left: 0; translate: 0 0; }
+.spot[data-side='right'] .spot-name { right: 0; left: auto; translate: 0 0; }
+.spot:is(:hover, :focus-visible) { z-index: 99 !important; }
+.spot:is(:hover, :focus-visible) .spot-name { opacity: 1; }
+
+@media (hover: none) {
+  .spot:hover:not(:focus-visible) .spot-name { opacity: 0; }
+}
+
+.look {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  display: none;
+  width: 44px;
+  height: 64px;
+  padding: 0;
+  translate: 0 -50%;
+  color: #fff;
+  background: rgb(10 8 10 / 0.62);
+  border-color: rgb(255 255 255 / 0.25);
+  font-size: 1.875rem;
+  line-height: 1;
+}
+
+.look.left { left: 0; border-radius: 0 0.75rem 0.75rem 0; }
+.look.right { right: 0; border-radius: 0.75rem 0 0 0.75rem; }
+
+@container stage (max-aspect-ratio: 1.76) {
+  .look { display: block; }
+}
+
+.about,
+.toast {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  width: max-content;
+  max-width: min(38rem, calc(100% - 1.5rem));
+  margin: 0;
+  padding: 0.7rem 1.1rem;
+  translate: -50% 0;
+  background: rgb(10 8 10 / 0.86);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.about { top: 0.75rem; }
+.toast { bottom: 1rem; border-color: var(--accent); }
+.toast:empty { display: none; }
+
+.notices { position: absolute; z-index: 5; right: 0.75rem; bottom: 0.75rem; left: 0.75rem; display: grid; justify-items: center; gap: 0.5rem; pointer-events: none; }
+.notices .notice { margin: 0; pointer-events: auto; }
+
+/* ---- Close-ups ---- */
+
+.near {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: grid;
+  padding: clamp(0.5rem, 2.5cqw, 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: radial-gradient(ellipse at 50% 45%, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.86));
+}
+
+.panel {
+  position: relative;
+  width: min(100%, 62rem);
+  min-width: 0;
+  margin: auto;
+  padding: clamp(0.9rem, 2.5cqw, 1.75rem);
+  background: var(--panel, var(--surface));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.65);
+}
+
+[data-theme='manor'] { --panel: linear-gradient(160deg, #2c2119, #1b1411); }
+[data-theme='night-train'] { --panel: linear-gradient(160deg, #1c2340, #0f1222); }
+[data-theme='starship'] { --panel: linear-gradient(160deg, rgb(18 34 48 / 0.96), rgb(8 14 22 / 0.97)); }
+
+/* A gilt line, a deco step, and the corners of a display. */
+.panel::before { content: ''; position: absolute; inset: 0.3rem; border: 1px solid var(--accent); border-radius: calc(var(--radius) - 2px); opacity: 0.35; pointer-events: none; }
+[data-theme='night-train'] .panel::before { border-width: 1px 4px; opacity: 0.5; }
+
+[data-theme='starship'] .panel::before {
+  border: 0;
+  background:
+    linear-gradient(var(--accent) 0 0) 0 0 / 1.5rem 2px,
+    linear-gradient(var(--accent) 0 0) 0 0 / 2px 1.5rem,
+    linear-gradient(var(--accent) 0 0) 100% 100% / 1.5rem 2px,
+    linear-gradient(var(--accent) 0 0) 100% 100% / 2px 1.5rem;
+  background-repeat: no-repeat;
+  opacity: 0.8;
+}
+
+/* Reading on, the way back stays in the corner. */
+.back {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: inline-flex;
+  float: left;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0.9rem 0.5rem 0;
+  padding: 0.3rem 0.9rem 0.3rem 0.5rem;
+  background: var(--raised);
+  border-radius: 999px;
+}
+
+.panel h2 { min-height: 44px; margin-bottom: 0.3em; padding-top: 0.3rem; }
+.panel h2 ~ * { clear: left; }
+.pictured h2 { padding-top: 0; min-height: 0; }
+.panel .words { min-width: 0; }
+.panel .words > p,
+.panel .story > p,
+.short,
+.answer > p { max-width: 60ch; }
+
+.close-art { display: block; clear: left; width: 100%; height: auto; margin: 0 auto 1rem; border-radius: 4px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 1rem 2rem rgb(0 0 0 / 0.5); }
+.sitter { width: min(100%, 17rem); }
+
+.short { font-size: 1.1875rem; line-height: 1.5; }
+.in-full { color: var(--muted); }
+.in-full summary { color: var(--accent); }
+.in-full p { max-width: 62ch; }
+
+/* Beside the picture where there is width for it, or no height for anything else. */
+@container stage (min-width: 44rem) or ((min-width: 30rem) and (max-height: 26rem)) {
+  .pictured { display: grid; grid-template: 'back back' auto 'art words' 1fr / minmax(0, 11fr) minmax(0, 9fr); column-gap: clamp(1rem, 3cqw, 2.25rem); }
+  .pictured > .back { grid-area: back; justify-self: start; }
+  .pictured > .close-art { grid-area: art; align-self: start; margin-bottom: 0; }
+  .pictured > .words { grid-area: words; }
+  .pictured.person { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); }
+  .pictured > .sitter { position: sticky; top: 0; width: 100%; }
+}
+
+/* Something written down is held up in front of the room, on its own paper. */
+.panel.document { width: min(100%, 50rem); background: none; border: 0; box-shadow: none; }
+.panel.document::before { display: none; }
+.document h2 { color: #fff; font-size: 1.25rem; text-align: center; text-shadow: 0 1px 6px #000; }
+.document .story > p { width: fit-content; max-width: 60ch; margin: 1rem auto; padding: 0.6rem 1rem; color: #fff; background: rgb(10 8 10 / 0.72); border-radius: var(--radius); }
+
+.greeting { position: relative; margin-bottom: 1rem; padding: 0.9rem 1.1rem 0; background: var(--raised); border: 1px solid var(--line); border-radius: 1rem; font-size: 1.125rem; }
+.greeting p { margin-bottom: 0.9rem; }
+
+@container stage (min-width: 44rem) or ((min-width: 30rem) and (max-height: 26rem)) {
+  .pictured .greeting::before { content: ''; position: absolute; top: 1.5rem; left: -0.55rem; width: 1rem; height: 1rem; rotate: 45deg; background: inherit; border: solid var(--line); border-width: 0 0 1px 1px; }
+}
+
+.topics { margin: 0; padding: 0; list-style: none; }
+.topics li { margin-bottom: 0.5rem; }
+.topic { width: 100%; text-align: left; }
+.topic[aria-expanded='true'] { border-color: var(--accent); }
+.answer { padding: 0.9rem 0.25rem 0 1rem; margin-left: 0.6rem; border-left: 2px solid var(--accent); }
+
+.found { display: flex; align-items: center; gap: 0.9rem; margin: 1rem 0; padding: 0.6rem 1rem; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); }
+.found p { margin: 0.25rem 0 0; }
+.item-art { flex: none; width: 4.5rem; height: 4.5rem; object-fit: contain; }
+
+.goal { padding: 0; }
+.ending { width: min(100%, 48rem); }
+
+/* ---- Everything here, as a list ---- */
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.6rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; width: 100%; height: 100%; padding: 0.7rem 0.9rem; text-align: left; }
+.card strong { font-family: var(--display); font-size: 1.0625rem; font-weight: 600; line-height: 1.3; }
+.card > span:last-child:not(.card-kind) { color: var(--muted); font-size: 0.9375rem; }
+.card-kind { color: var(--accent); font-size: 0.9375rem; }
+.card.puzzle:not(.solved) { border-color: var(--accent); }
+.card.locked { border: 1px dashed var(--line); border-radius: var(--radius); }
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- Notebook: a drawer over the room ---- */
+
+.notebook {
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 0 auto;
+  width: min(100%, 27rem);
+  padding: 1.25rem;
+  padding-right: calc(1.25rem + env(safe-area-inset-right));
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border-left: 1px solid var(--accent);
+  box-shadow: -1rem 0 3rem rgb(0 0 0 / 0.6);
+  visibility: hidden;
+  transform: translateX(105%);
+  transition: transform 0.25s ease-out, visibility 0.25s;
+}
+
+.notebook.open { visibility: visible; transform: none; }
+.notebook-head { position: sticky; z-index: 1; top: -1.25rem; display: flex; align-items: center; justify-content: space-between; margin: -1.25rem -1.25rem 1rem; padding: 0.75rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+.notebook-head h2 { margin: 0; }
+.notebook h3 { margin-top: 1.5rem; }
+.notebook ul { margin: 0; padding: 0; list-style: none; }
+.notebook li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.notebook li p { margin: 0.2rem 0 0; }
+.notebook .clues small { display: block; }
+.notebook .items li { display: flex; align-items: center; gap: 0.75rem; }
+.notebook .items p { color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
+.notebook .todo li { border: 0; padding: 0.25rem 0; }
+.notebook .todo button { width: 100%; text-align: left; }
+.notebook .todo small { display: block; }
+.notebook > label { display: block; margin-top: 1.5rem; }
+
+/* ---- Phones ---- */
+
+@media (max-width: 48rem) {
+  .hud { gap: 0.3rem; padding-inline: 0.4rem; }
+  .hud .button,
+  .hud button { padding-inline: 0.5rem; }
+  .hud .wordy { display: none; }
+  .hud .progress { flex: none; }
+  .hud .progress progress { display: none; }
+  .hud .place { gap: 0; }
+  .hud .place .plain { min-width: 44px; padding: 0; }
+  .hud > [data-lan-mount] { position: absolute; top: calc(100% + 0.4rem); right: 0.4rem; }
+  .panel::before { inset: 0.2rem; }
+  .panel { padding: 0.9rem; }
+}
+
+@media (max-width: 26rem) {
+  .hud .progress { position: absolute; top: calc(100% + 0.4rem); left: 0.4rem; padding: 0 0.6rem; background: rgb(10 8 10 / 0.7); border-radius: 999px; }
+  .close-up .progress { display: none; }
+  .hud h1 { font-size: 1rem; }
+}
+
+/* On its side, a phone has no height to spare, so the bars become rails. */
+@media (max-height: 30rem) and (min-aspect-ratio: 13 / 10) {
+  .cover-text { width: min(100%, 52rem); padding-top: 1.5rem; padding-bottom: 1rem; }
+  .cover h1 { margin-bottom: 0.2em; font-size: 2.5rem; }
+  .cover .goal { max-width: none; margin-bottom: 0.75rem; }
+  .tale { margin-top: 0.25rem; }
+  .lobby .hero { margin-bottom: 1.25rem; }
+  .lobby .hero h1 { font-size: 2.5rem; }
+  .lobby .hero p { max-width: none; margin-bottom: 0.75rem; font-size: 1.0625rem; }
+  .game { grid-template: 'hud stage places' minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
+  .hud { flex-direction: column; gap: 0.3rem; padding: 0.4rem 0.3rem; box-shadow: 1px 0 0 var(--line); }
+  .hud .wordy { display: none; }
+  .hud .button,
+  .hud button { padding-inline: 0.4rem; }
+  .hud .place { position: absolute; top: 0.4rem; left: calc(100% + 0.4rem); flex: none; max-width: 40vw; padding-left: 0.4rem; background: rgb(10 8 10 / 0.7); border-radius: 999px; }
+  .hud h1 { overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+  .hud .progress { order: 9; flex: none; margin-top: auto; }
+  .hud .progress progress { display: none; }
+  .hud .progress span { font-size: 0.8125rem; }
+  .hud > [data-lan-mount] { position: absolute; top: 0.4rem; right: auto; left: calc(100% + 45vw); }
+  .menu-body { top: auto; right: auto; bottom: 0; left: calc(100% + 0.5rem); max-height: calc(100dvh - 1rem); }
+  .menu { position: static; }
+  .menu-body { bottom: 0.4rem; }
+  .places { box-shadow: -1px 0 0 var(--line); }
+  .places ul { flex-direction: column; width: 8.5rem; max-width: none; height: 100%; padding: 0.3rem; overflow: hidden auto; }
+  .places button,
+  .places .locked { width: 100%; padding: 0.25rem 0.5rem; font-size: 0.875rem; line-height: 1.2; text-align: left; white-space: normal; }
+  .places .new { flex: none; width: 0.65rem; height: 0.65rem; margin-left: auto; padding: 0; overflow: hidden; color: transparent; }
+  .places .locked .icon { margin-left: auto; }
+  .close-up .place { visibility: hidden; }
+  .about { top: 3.25rem; }
+  .near { padding: 0.4rem; }
+}

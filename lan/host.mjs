@@ -12,7 +12,7 @@ const port = Number(process.env.PORT || 4174);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('PORT must be 1024–65535');
 const invite = randomBytes(6).toString('base64url');
 const stated = new Map();
-const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.woff2':'font/woff2','.wasm':'application/wasm'};
+const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.woff2':'font/woff2','.wasm':'application/wasm','.mp3':'audio/mpeg','.m4a':'audio/mp4'};
 const common = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':'DENY'};
 const choices = new Set(['manor','starship','night-train']);
 const privateV4 = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/;
@@ -82,8 +82,13 @@ const server = http.createServer({requestTimeout:8000,headersTimeout:5000,maxHea
   if(!actual.startsWith(dist+sep) || !(await stat(actual)).isFile())return reply(res,404,{error:'Not found'});
   const type=types[extname(actual)];if(!type)return reply(res,404,{error:'Not found'});
   const bytes=await readFile(actual);
-  res.writeHead(200,{...common,'Content-Type':type,'Content-Length':bytes.length});
-  res.end(req.method==='HEAD'?undefined:bytes);
+  // iPhones and iPads only play sound from a server that answers byte ranges.
+  const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range??''), last=bytes.length-1;
+  const from=range?Number(range[1]):0, to=range?.[2]?Math.min(Number(range[2]),last):last;
+  if(range && from>to){res.writeHead(416,{...common,'Content-Range':'bytes */'+bytes.length});return res.end();}
+  const part=bytes.subarray(from,to+1);
+  res.writeHead(range?206:200,{...common,'Accept-Ranges':'bytes','Content-Type':type,'Content-Length':part.length,...(range&&{'Content-Range':'bytes '+from+'-'+to+'/'+bytes.length})});
+  res.end(req.method==='HEAD'?undefined:part);
  }catch{if(!res.headersSent)reply(res,404,{error:'Not found'}); else res.end();}
 });
 server.maxConnections=40;

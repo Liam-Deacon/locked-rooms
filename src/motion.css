@@ -1,0 +1,282 @@
+/* Movement and moving parts. All of it is decoration.
+
+   One-off movements only say where they start. The resting state is the plain
+   style, so with animation off everything is already in place. Controls work
+   throughout. Loops are slow and faint: nothing flashes.
+
+   #app carries data-cue for the player's last step (see cueFor in motion.js).
+   The page carries data-motion, "full" or "reduced". */
+
+[data-motion='reduced'] *,
+[data-motion='reduced'] *::before,
+[data-motion='reduced'] *::after { transition: none !important; animation: none !important; }
+
+[data-motion='reduced'] .ambient { display: none; }
+
+label.motion-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  margin: 0.75rem 0;
+  cursor: pointer;
+}
+
+.motion-choice input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+
+/* ---- The camera: picture and light move as one ---- */
+
+.camera { position: absolute; inset: 0; }
+
+@keyframes camera { from { transform: var(--from); } }
+
+[data-cue='arrive'] .camera { --from: scale(1.1); animation: camera 1.8s ease-out; }
+[data-cue='enter'] .camera { --from: scale(1.16); animation: camera 1.7s cubic-bezier(0.3, 0, 0.2, 1); }
+
+/* Into a room: a step forward. Up to a thing in it, and back again: the whole
+   room swings towards that thing, which is what --zx and --zy point at. */
+[data-cue='enter'] .world { --from: scale(1.22); animation: camera 1.7s cubic-bezier(0.3, 0, 0.2, 1); }
+[data-cue='approach'] .world { --from: scale(1); animation: camera 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+[data-cue='withdraw'] .world { --from: scale(2); animation: camera 0.5s cubic-bezier(0.2, 0, 0.2, 1); }
+
+/* Room to room in the manor, along the corridor on the train, adrift in space. */
+[data-cue='onward'] .world { --from: scale(1.1); animation: camera 0.9s ease-out; }
+[data-cue='back'] .world { --from: scale(1.1); animation: camera 0.9s ease-out; }
+[data-cue='onward'] [data-theme='night-train'] .world { --from: scale(1.1) translateX(5%); }
+[data-cue='back'] [data-theme='night-train'] .world { --from: scale(1.1) translateX(-5%); }
+[data-cue='onward'] [data-theme='starship'] .world { --from: scale(1.12) translateY(4%); animation-duration: 1.2s; }
+[data-cue='back'] [data-theme='starship'] .world { --from: scale(1.12) translateY(-4%); animation-duration: 1.2s; }
+
+/* The room being left stays until the next is painted, then gives way to it. If
+   a door was used, that is where it goes. */
+@keyframes give-way { to { opacity: 0; transform: var(--to, none); } }
+.ghost { animation: give-way 0.45s ease-in forwards; }
+.ghost.through { --to: scale(2.6); animation-duration: 0.7s; }
+.ghost.waiting { animation-play-state: paused; }
+
+.thumb .camera { transition: transform 1.2s ease-out; }
+[data-motion='full'] .room-card:is(:hover, :focus-within) .camera { transform: scale(1.05); }
+
+/* ---- The way in: house doors, a compartment door, a bulkhead ---- */
+
+.wide::before,
+.wide::after { position: absolute; z-index: 7; pointer-events: none; }
+
+@keyframes shut { from { transform: none; } }
+@keyframes shut-hinged { from { transform: perspective(70rem) rotateY(0deg); } }
+
+[data-cue='enter'] .wide[data-theme='manor']::before,
+[data-cue='enter'] .wide[data-theme='manor']::after {
+  content: '';
+  top: 0;
+  bottom: 0;
+  width: 50.2%;
+  background:
+    radial-gradient(circle at var(--handle) 52%, #f0cd86 0 0.35rem, transparent 0.42rem),
+    linear-gradient(#2a150e, #41241a) 50% 16% / 64% 34% no-repeat,
+    linear-gradient(#2a150e, #41241a) 50% 86% / 64% 40% no-repeat,
+    linear-gradient(90deg, #26130d, #56311e 45%, #3a1f14);
+  backface-visibility: hidden;
+  animation: shut-hinged 1.3s cubic-bezier(0.6, 0, 0.3, 1) 0.15s backwards;
+}
+
+[data-cue='enter'] .wide[data-theme='manor']::before {
+  --handle: 93%;
+  left: 0;
+  transform: perspective(70rem) rotateY(100deg);
+  transform-origin: 0 50%;
+}
+
+[data-cue='enter'] .wide[data-theme='manor']::after {
+  --handle: 7%;
+  right: 0;
+  transform: perspective(70rem) rotateY(-100deg);
+  transform-origin: 100% 50%;
+}
+
+[data-cue='enter'] .wide[data-theme='night-train']::before {
+  content: '';
+  inset: 0;
+  background: var(--backdrop);
+  border: solid var(--accent);
+  border-width: 0 0.4rem 0 0;
+  transform: translateX(-102%);
+  animation: shut 1.1s cubic-bezier(0.7, 0, 0.2, 1) 0.15s backwards;
+}
+
+[data-cue='enter'] .wide[data-theme='starship']::before,
+[data-cue='enter'] .wide[data-theme='starship']::after {
+  content: '';
+  right: 0;
+  left: 0;
+  height: 50.2%;
+  background: repeating-linear-gradient(90deg, #16222f 0 5rem, #2b4257 5rem 5.15rem);
+  border: solid var(--accent);
+  animation: shut 1.2s cubic-bezier(0.8, 0, 0.2, 1) 0.2s backwards;
+}
+
+[data-cue='enter'] .wide[data-theme='starship']::before { top: 0; border-width: 0 0 2px; transform: translateY(-102%); }
+[data-cue='enter'] .wide[data-theme='starship']::after { bottom: 0; border-width: 2px 0 0; transform: translateY(102%); }
+
+/* ---- Text and panels follow the camera ---- */
+
+@keyframes settle { from { opacity: 0; transform: var(--from); } }
+
+/* The dark closes in behind a close-up as the room swings towards it. */
+[data-cue='approach'] .near { --from: none; animation: settle 0.45s ease-out 0.1s backwards; }
+[data-cue='approach'] .panel { --from: scale(0.9); animation: settle 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) 0.12s backwards; }
+[data-cue='enter'] .hud,
+[data-cue='enter'] .places { --from: none; animation: settle 0.6s ease-out 0.8s backwards; }
+.toast.told { --from: translateY(0.75rem); animation: settle 0.3s ease-out; }
+
+/* Paper unfolds. The ship's screens do not. */
+[data-cue='approach'] .document .paper { --from: perspective(50rem) rotateX(-40deg); transform-origin: 50% 0; animation: settle 0.6s ease-out 0.12s backwards; }
+[data-cue='approach'] [data-theme='starship'] .document .paper { --from: none; }
+
+/* A solved picture brightens as the lock lets go. */
+@keyframes brighten { from { filter: brightness(0.35); } }
+[data-cue='unlock'] .solved .close-art { animation: brighten 1.1s ease-out 0.3s backwards; }
+
+/* ---- Solved: the lock lets go, then its light comes on ---- */
+
+.open-lock { display: block; width: 4.5rem; height: 4.5rem; margin-bottom: 0.75rem; }
+.open-lock .solid { fill: var(--accent); }
+.open-lock .hole { fill: var(--bg); }
+.open-lock .line { fill: none; stroke: var(--muted); stroke-width: 3; }
+.open-lock .stop { fill: #a8402f; }
+.open-lock .lit { fill: #fff0b8; }
+.open-lock .stop + .lit { fill: #7fdc9a; }
+[data-theme='starship'] .open-lock .lit { fill: var(--accent); }
+
+.open-lock .shackle { fill: none; stroke: var(--muted); stroke-width: 5; transform: rotate(-26deg); transform-origin: 22px 34px; }
+.open-lock .semaphore { transform: rotate(38deg); transform-origin: 46px 30px; }
+.open-lock .ring { fill: none; stroke: var(--accent); stroke-width: 6; stroke-dasharray: 0.74 0.26; transform: rotate(60deg); transform-origin: 32px 32px; }
+
+@keyframes light { from { opacity: 0; } }
+
+[data-cue='unlock'] .open-lock .moving { animation: shut 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.2s backwards; }
+[data-cue='unlock'] .open-lock .lit { animation: light 0.6s ease-out 0.65s backwards; }
+[data-cue='unlock'] .solved .found { --from: translateY(0.75rem); animation: settle 0.5s ease-out 0.6s backwards; }
+
+/* ---- Light and life in the picture ---- */
+
+/* In a painted room each light is a layer of its own, laid over the lamp, candle
+   or fire that is painted there. */
+.lights { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+
+.light {
+  --delay: calc(var(--clock) - var(--after, 0s));
+  position: absolute;
+  width: var(--size);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(circle, rgb(255 226 160 / 0.85), rgb(255 170 70 / 0.35) 32%, transparent 68%);
+  opacity: 0.25;
+  mix-blend-mode: screen;
+}
+
+[data-theme='starship'] .light { background: radial-gradient(circle, rgb(200 250 255 / 0.8), rgb(90 200 230 / 0.32) 34%, transparent 68%); }
+[data-theme='starship'] .light.warm { background: radial-gradient(circle, rgb(255 232 170 / 0.85), rgb(255 176 70 / 0.32) 34%, transparent 68%); }
+.light.steam { aspect-ratio: 1 / 2; background: radial-gradient(ellipse, rgb(255 250 235 / 0.5), transparent 65%); mix-blend-mode: normal; }
+
+@keyframes flicker { from { opacity: 0.18; } to { opacity: 0.42; } }
+@keyframes drift { from { opacity: 0; transform: translateY(20%); } 45% { opacity: 0.4; } to { opacity: 0; transform: translateY(-40%); } }
+
+.light.glow { animation: flicker 5.5s ease-in-out var(--delay) infinite alternate; }
+.light.flame { animation: flicker 3.2s ease-in-out var(--delay) infinite alternate; }
+.light.fire { animation: flicker 2.4s ease-in-out var(--delay) infinite alternate; }
+.light.steam { animation: drift 7s ease-out var(--delay) infinite; }
+
+/* Its own layer, so moving lights never redraw the detailed picture below.
+   The room brightens a little as its puzzles are solved. */
+.ambient {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: calc(0.6 + 0.4 * var(--life, 0));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ambient * { --delay: calc(var(--clock) - var(--after, 0s)); }
+
+@keyframes breathe { from { opacity: 0.1; } to { opacity: 0.4; } }
+@keyframes lick {
+  30% { transform: skewX(5deg) scaleY(1.1); }
+  65% { transform: skewX(-6deg) scaleY(0.94); }
+}
+@keyframes ember {
+  from { opacity: 0; transform: none; }
+  15% { opacity: 0.8; }
+  to { opacity: 0; transform: translate(14px, -130px); }
+}
+@keyframes steam {
+  from { opacity: 0; transform: translateY(10px); }
+  40% { opacity: 0.35; }
+  to { opacity: 0; transform: translate(6px, -34px); }
+}
+@keyframes passing { 30%, to { transform: translateX(1010px); } }
+@keyframes second-hand { to { transform: rotate(360deg); } }
+@keyframes orbit { to { stroke-dashoffset: -100; } }
+
+.ambient .glow { opacity: 0.25; animation: breathe 5s ease-in-out var(--delay) infinite alternate; }
+.ambient .glow.fire { animation: breathe 2.6s ease-in-out var(--delay) infinite alternate; }
+.ambient .glow.candle { animation: breathe 3.4s ease-in-out var(--delay) infinite alternate; }
+.ambient .glow.status { animation: breathe 3s ease-in-out var(--delay) infinite alternate; }
+.ambient .flame { fill: #fff6ba; transform-origin: 0 -90px; animation: lick 2.8s ease-in-out var(--delay) infinite; }
+.ember { fill: #ffc46b; opacity: 0; animation: ember 6.5s ease-out var(--delay) infinite; }
+.ambient .steam { fill: none; stroke: #fff6d4; stroke-width: 5; stroke-linecap: round; opacity: 0; animation: steam 7s ease-out var(--delay) infinite; }
+.passing { animation: passing 13s linear var(--delay) infinite; }
+.second-hand { fill: none; stroke: #8c2f1b; stroke-width: 1.8; animation: second-hand 60s steps(60) var(--delay) infinite; }
+.orbit { fill: none; stroke: #fff6c0; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 3 97; animation: orbit 11s linear var(--delay) infinite; }
+
+/* ---- Puzzle controls. `struck` and `fresh` mark what the player just did ---- */
+
+button,
+.button { transition: transform 0.12s ease-out; }
+
+[data-motion='full'] button:active:not(:disabled),
+[data-motion='full'] .button:active { transform: translateY(1px) scale(0.985); }
+
+@keyframes struck { from { transform: scale(0.94); } }
+@keyframes key-down { from { transform: perspective(30rem) rotateX(-10deg); filter: brightness(0.82); } }
+@keyframes bell {
+  12% { transform: rotate(-16deg); }
+  36% { transform: rotate(12deg); }
+  60% { transform: rotate(-7deg); }
+  82% { transform: rotate(3deg); }
+}
+@keyframes lamp { from { box-shadow: 0 0 1.25rem 0.5rem var(--tone); } }
+
+.struck { animation: struck 0.25s ease-out; }
+.piano .struck { transform-origin: 50% 0; animation: key-down 0.3s ease-out; }
+.bells .struck { animation: none; }
+.bells .swing { transform-origin: 50px 20px; }
+.bells .struck .swing { animation: bell 1.1s ease-out; }
+.colours .struck::before { animation: lamp 0.9s ease-out; }
+
+@keyframes placed { from { opacity: 0; transform: translateY(-0.6rem) scale(0.9); } }
+@keyframes charge { from { transform: scaleY(0); } }
+@keyframes plot { from { stroke-dashoffset: 1; } }
+@keyframes roll { from { opacity: 0; transform: translateY(-90%); } }
+
+.chosen .fresh { animation: placed 0.3s ease-out; }
+.sitting.fresh { animation: placed 0.3s ease-out; }
+.glass .fresh { transform-box: fill-box; transform-origin: 50% 100%; animation: charge 0.6s ease-out; }
+.cells .fresh { transform-origin: 50% 100%; animation: charge 0.4s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.chart .edge.fresh line { stroke-dasharray: 1; animation: plot 0.7s ease-in-out; }
+
+.lever .arm { transition: transform 0.32s cubic-bezier(0.3, 1.7, 0.5, 1); }
+
+.item-choice img,
+.piece { transition: transform 0.2s ease-out, translate 0.2s ease-out; }
+.item-choice:has(:checked) img { transform: translateY(-0.3rem) scale(1.08); }
+
+/* Letter wheels turn as the word is typed. */
+.wheels .fresh { animation: roll 0.28s cubic-bezier(0.3, 1.4, 0.5, 1); }
+
+/* Dials point at the chosen option, and the silver bird takes up her pose. */
+.dial-face .hand,
+.dial-face .plate { transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.songbird :is(.wing, .tail, .face, .stone) { transition: transform 0.45s cubic-bezier(0.3, 1.2, 0.5, 1); }

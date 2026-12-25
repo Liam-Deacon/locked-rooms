@@ -1,5 +1,9 @@
 import './style.css';
 import '../lan/style.css';
+import './motion.css';
+import './game.css';
+import './papers.css';
+import './widgets.css';
 import { installLanPanel } from '../lan/panel.mjs';
 import { mergeShared, wireSnapshot } from '../lan/state.mjs';
 import wasmUrl from './generated/engine.wasm?url';
@@ -7,11 +11,33 @@ import { EngineError, loadEngine, MAX_HINTS, RESULT } from './engine.js';
 import { createStorage, browserBackend, emptySave } from './storage.js';
 import { createGame, emptyValue } from './game.js';
 import { scenarios, scenarioById } from './scenarios/index.js';
-import { button, confirmDialog, h, story } from './dom.js';
+import { createMotion, cueFor, viewOf } from './motion.js';
+import { ambient, openLock } from './scenery.js';
+import { button, confirmDialog, h, story, svg } from './dom.js';
 import { buildWidget } from './widgets.js';
+import { closePicture, itemPicture, personPicture, roomPicture } from './pictures.js';
+import { inShort, leaves } from './papers.js';
+import { buildPan, buildWorld, doorway, leaveBehind, puzzlesIn, spotsOf, verbFor } from './stage.js';
+import { createWords } from './words.js';
 import { playSolved, soundEnabled, toggleSound } from './sound.js';
+import { createAudioControls } from './audio/controls.js';
+import { cuesFor } from './audio/cues.js';
+import { audioManifest, readManifest } from './audio/manifest.js';
+import { createAudioPlayer, followPage } from './audio/player.js';
 
 const app = document.querySelector('#app');
+
+// Supplied music and effects. Silent and invisible while the manifest is empty.
+const audio = createAudioPlayer({
+  manifest: readManifest(audioManifest, scenarios.map((scenario) => scenario.id)),
+  base: import.meta.env.BASE_URL,
+});
+const audioControls = createAudioControls(audio);
+const playCue = (event) => {
+  try { audio.cue(cuesFor(event)); } catch { /* Optional feedback must never interrupt gameplay. */ }
+};
+followPage(audio);
+
 const soloStorage = createStorage(browserBackend());
 let lan = null;
 let presentedLanRoom = null;
@@ -27,16 +53,19 @@ const storage = {
 const games = new Map();
 const drafts = new Map(); // Unfinished answers, kept until the tab closes.
 
-// What the player is looking at inside a room: null, or { type, id }.
+// What the player is looking at inside a room: null, or { type, id }. The types
+// are object, puzzle, list and ending.
 let open = null;
 let notebookOpen = false;
+let menuOpen = false;
+let aboutOpen = false;
+let last = null; // What was open in the view before this one.
+let shown = null; // The last view drawn, compared with the next to choose a movement.
+let standing = null; // The picture on screen, so that it can be left behind.
 
-const KINDS = {
-  document: 'Read',
-  observe: 'Look closely',
-  person: 'Talk to',
-  item: 'Pick up',
-};
+const deviceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const motion = createMotion(browserBackend(), deviceMotion);
+const words = createWords(browserBackend());
 
 const HINT_NAMES = ['a nudge', 'a method', 'the answer'];
 
@@ -49,9 +78,63 @@ function art(scenario, className) {
     width: 1280,
     height: 720,
     // The themed CSS backdrop behind the picture stands in if it is missing.
-    onerror: () => image.remove(),
+    onerror: () => camera.remove(),
   });
-  return h('div', { class: `art ${className}`, 'data-theme': scenario.id }, image);
+  const camera = h('div', { class: 'camera' }, image, ambient(scenario.id));
+  const life = games.get(scenario.id).progress() / 100;
+  return h('div', { class: `art ${className}`, 'data-theme': scenario.id, style: `--life: ${life}` }, camera);
+}
+
+const ICONS = {
+  back: 'M15 5L8 12L15 19',
+  list: 'M9 6H20M9 12H20M9 18H20M4 6H4.01M4 12H4.01M4 18H4.01',
+  book: 'M5 4H17A2 2 0 0 1 19 6V20H7A2 2 0 0 1 5 18ZM5 18A2 2 0 0 1 7 16H19M9 8H15',
+  more: 'M5 12H5.01M12 12H12.01M19 12H19.01',
+  lock: 'M8 11V8A4 4 0 0 1 16 8V11M6 11H18V20H6Z',
+  about: 'M12 11V17M12 7H12.01M12 21A9 9 0 1 0 12 3A9 9 0 0 0 12 21Z',
+};
+const icon = (name) => svg('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] }));
+
+function applyMotion() {
+  document.documentElement.dataset.motion = motion.reduced ? 'reduced' : 'full';
+  // Without this, switching motion back on would replay the last movement.
+  delete app.dataset.cue;
+}
+
+function motionChoice() {
+  return h(
+    'label',
+    { class: 'motion-choice' },
+    h('input', {
+      type: 'checkbox',
+      checked: motion.reduced,
+      disabled: motion.byDevice,
+      onchange: (event) => {
+        motion.choose(event.target.checked);
+        applyMotion();
+      },
+    }),
+    motion.byDevice ? 'Reduce motion (set by your device)' : 'Reduce motion',
+  );
+}
+
+function wordsChoice() {
+  return h(
+    'label',
+    { class: 'motion-choice' },
+    h('input', {
+      type: 'checkbox',
+      checked: words.full,
+      onchange: (event) => {
+        words.choose(event.target.checked);
+        if (!open) return;
+        render({ focus: false });
+        app.querySelector('[data-key="words"]')?.focus({ preventScroll: true });
+      },
+      'data-key': 'words',
+    }),
+    'Always show the full story text',
+  );
 }
 
 function storageNotice() {
@@ -73,7 +156,7 @@ function progressBar(game) {
     'div',
     { class: 'progress' },
     h('progress', { max: 100, value: game.progress(), 'aria-label': 'Puzzles solved' }),
-    h('span', null, `${solved} of ${total} solved`),
+    h('span', null, `${solved} of ${total}`, h('span', { class: 'wordy' }, ' solved')),
   );
 }
 
@@ -96,8 +179,7 @@ async function resetRoom(game) {
   if (!confirmed) return;
   game.reset();
   clearDrafts(id);
-  open = null;
-  notebookOpen = false;
+  forgetView();
   render();
 }
 
@@ -118,7 +200,6 @@ function lobbyCard(scenario) {
       h('p', { class: 'eyebrow' }, scenario.setting),
       h('h2', null, scenario.title),
       h('p', null, scenario.tagline),
-      h('p', { class: 'muted' }, scenario.tone),
       h('p', { class: 'muted' }, `${count(scenario.puzzles.length, 'puzzle')}, roughly 45 to 60 minutes`),
       started && progressBar(game),
       h(
@@ -150,30 +231,37 @@ function lobby() {
       h(
         'section',
         { class: 'how' },
-        h('h2', null, 'How to play'),
         h(
-          'ul',
+          'details',
           null,
-          h('li', null, 'Explore each place. Read documents, look closely at objects and talk to people. New questions appear as the story moves on.'),
-          h('li', null, 'Important facts go into your notebook automatically. Working out what they mean is up to you.'),
-          h('li', null, 'Every puzzle can be solved from clues in the room. You never need outside knowledge.'),
-          h('li', null, 'Each puzzle has three optional hints: a nudge, a method, and the answer.'),
-          h('li', null, 'Playing together? Let one person read aloud while another keeps notes, then swap in the next place.'),
+          h('summary', null, 'How to play'),
+          h(
+            'ul',
+            null,
+            h('li', null, 'Press anything in the picture that catches the light. Look closely, talk to people, and go through the doors.'),
+            h('li', null, 'Important facts go into your notebook automatically. Working out what they mean is up to you.'),
+            h('li', null, 'Every puzzle can be solved from clues in the room. You never need outside knowledge.'),
+            h('li', null, 'Each puzzle has three optional hints: a nudge, a method, and the answer.'),
+            h('li', null, 'You see the short version of each story. Press “In full” to read more, or choose to see all of it below.'),
+            h('li', null, 'If a picture is hard to use, “List” names everything in the room.'),
+          ),
+          h('p', null, 'There is no clock and no penalty, so stop whenever you like and carry on later.'),
         ),
-        h('h2', null, 'About the time'),
         h(
-          'p',
+          'details',
           null,
-          'The estimate allows five to seven minutes for each puzzle, including reading and talking it over. There is no clock and no penalty, so stop whenever you like and carry on later.',
+          h('summary', null, 'Choices and saves'),
+          motionChoice(),
+          wordsChoice(),
+          h('p', null, 'No puzzle depends on movement. You can also change these in a room’s menu.'),
+          h(
+            'p',
+            null,
+            'Each room saves separately, in this browser only. There are no accounts and no tracking. Clearing your browser’s site data also clears your saves.',
+          ),
         ),
         h('h2', null, 'About'),
         h('p', { class: 'muted' }, 'Merry Christmas Sunshine'),
-        h('h2', null, 'Your saves'),
-        h(
-          'p',
-          null,
-          'Each room saves separately, in this browser only. There are no accounts and no tracking. Clearing your browser’s site data also clears your saves.',
-        ),
       ),
     ),
   ];
@@ -181,19 +269,21 @@ function lobby() {
 
 // ---- Room: opening and ending ---------------------------------------------
 
+const wholeStory = (scenario) => h('details', { class: 'tale' }, h('summary', null, 'The story so far'), story(scenario.intro));
+
 function intro(game) {
   const { scenario } = game;
+  roomPicture(game, game.currentLocation()); // Painted now, so that it is ready behind the door.
   return h(
     'main',
-    { class: 'letter' },
+    { class: 'cover' },
     art(scenario, 'wide'),
     h(
       'div',
-      { class: 'panel' },
+      { class: 'cover-text' },
       h('p', { class: 'eyebrow' }, scenario.setting),
       h('h1', { tabindex: '-1', 'data-focus': true }, scenario.title),
-      story(scenario.intro),
-      h('p', { class: 'goal' }, h('strong', null, 'Your task: '), scenario.goal),
+      h('p', { class: 'goal' }, scenario.goal),
       storageNotice(),
       h(
         'div',
@@ -207,8 +297,10 @@ function intro(game) {
           { class: 'primary' },
         ),
         h('a', { class: 'button', href: '#/' }, 'Choose another room'),
+        audioControls.buttonFor(scenario.id),
         h('span', {'data-lan-mount': ''}),
       ),
+      wholeStory(scenario),
     ),
   );
 }
@@ -216,9 +308,13 @@ function intro(game) {
 function ending(game) {
   const { ending: end } = game.scenario;
   const hints = game.hintsUsed();
+  const draw = (name) => closePicture(game, name, '', { class: 'close-art' });
   return h(
     'section',
     { class: 'panel ending' },
+    backButton(game),
+    // Where a story has no picture for its ending, its last puzzle shows it.
+    draw('ending') ?? draw(game.scenario.puzzles.at(-1).id),
     h('p', { class: 'eyebrow' }, 'The end'),
     h('h2', { tabindex: '-1', 'data-focus': true }, end.title),
     story(end.text),
@@ -237,27 +333,73 @@ function ending(game) {
   );
 }
 
-// ---- Room: looking around -------------------------------------------------
+// ---- Room: moving between views -------------------------------------------
+
+// A close-up is one step further in, so the browser's own Back leaves it. `near`
+// in the history marks that step.
+let leaving = false;
+const stepsIn = () => window.history.state?.near === true;
+
+function forgetView() {
+  open = null;
+  notebookOpen = false;
+  menuOpen = false;
+  aboutOpen = false;
+  if (stepsIn()) {
+    leaving = true;
+    window.history.back();
+  }
+}
 
 function show(next) {
-  open = next;
+  menuOpen = false;
+  aboutOpen = false;
+  if (!next) {
+    forgetView();
+  } else {
+    if (!stepsIn()) window.history.pushState({ near: true }, '');
+    open = next;
+  }
   render();
 }
 
-function lookAround(game, locationId) {
-  const objects = game.objectsIn(locationId);
-  const last = game.scenario.puzzles.at(-1);
-  // Some puzzles would give the story away, so they stay hidden until ready.
-  const puzzles = game.scenario.puzzles.filter(
-    (puzzle) =>
-      puzzle.location === locationId &&
-      (game.isUnlocked(puzzle) || game.isSolved(puzzle) || (puzzle.type !== 'combine' && puzzle !== last)),
-  );
+function goTo(game, place) {
+  game.moveTo(place);
+  show(null);
+}
+
+// A short word about something that cannot be done yet.
+function say(message) {
+  const toast = app.querySelector('.toast');
+  if (!toast) return;
+  toast.textContent = '';
+  toast.classList.remove('told');
+  requestAnimationFrame(() => {
+    toast.textContent = message;
+    toast.classList.add('told');
+  });
+}
+
+function press(game, spot) {
+  if (spot.kind === 'exit') {
+    if (spot.locked) say(`${spot.name} is locked.`);
+    else goTo(game, spot.place);
+  } else if (spot.locked) say(`${spot.name}. Something else has to happen first.`);
+  else show(spot.view);
+}
+
+// ---- Room: everything in it, as a list ------------------------------------
+
+function listPanel(game, locationId) {
+  const puzzles = puzzlesIn(game, locationId);
   return h(
     'div',
-    { class: 'panel' },
+    { class: 'panel list' },
+    backButton(game),
+    h('h2', { tabindex: '-1', 'data-focus': true }, 'Everything here'),
+    h('p', { class: 'muted' }, game.location(locationId).description),
     puzzles.length > 0 && [
-      h('h2', null, 'Puzzles here'),
+      h('h3', null, 'Puzzles'),
       h(
         'ul',
         { class: 'cards' },
@@ -276,34 +418,30 @@ function lookAround(game, locationId) {
             'li',
             null,
             button(
-              [
-                h('span', { class: 'card-kind' }, solved ? 'Solved' : 'Puzzle'),
-                h('strong', null, puzzle.name),
-                h('span', null, solved ? 'Read what happened again.' : 'Open now.'),
-              ],
+              [h('span', { class: 'card-kind' }, solved ? 'Solved' : 'Puzzle'), h('strong', null, puzzle.name)],
               () => show({ type: 'puzzle', id: puzzle.id }),
-              { class: `card puzzle${solved ? ' solved' : ''}` },
+              { class: `card puzzle${solved ? ' solved' : ''}`, 'data-key': `card-${puzzle.id}` },
             ),
           );
         }),
       ),
     ],
-    h('h2', null, 'Look around'),
+    h('h3', null, 'Things and people'),
     h(
       'ul',
       { class: 'cards' },
-      objects.map((object) =>
+      game.objectsIn(locationId).map((object) =>
         h(
           'li',
           null,
           button(
             [
-              h('span', { class: 'card-kind' }, KINDS[object.kind], game.isNew(object) && h('em', { class: 'new' }, 'New')),
+              h('span', { class: 'card-kind' }, verbFor(game, object), game.isNew(object) && h('em', { class: 'new' }, 'New')),
               h('strong', null, object.name),
               h('span', null, object.summary),
             ],
             () => show({ type: 'object', id: object.id }),
-            { class: 'card' },
+            { class: 'card', 'data-key': `card-${object.id}` },
           ),
         ),
       ),
@@ -311,8 +449,44 @@ function lookAround(game, locationId) {
   );
 }
 
+// ---- Room: close-ups ------------------------------------------------------
+
 const backButton = (game) =>
-  button(`← Back to ${game.location(game.currentLocation()).name}`, () => show(null), { class: 'back' });
+  button([icon('back'), 'Back'], () => show(null), { class: 'back', 'data-key': 'back', 'aria-label': `Back to ${game.location(game.currentLocation()).name}` });
+
+// Tells something briefly, with the rest one press away.
+function tell(game, blocks, clue, key) {
+  const { id } = game.scenario;
+  const short = words.full ? null : inShort(blocks, clue);
+  if (!short) return leaves(blocks, id, key);
+  // Kept with the view, so a co-op update does not close it again.
+  const expanded = (open.expanded ??= new Set());
+  return [
+    leaves(short.written, id, key),
+    h('p', { class: 'short' }, short.clue),
+    h(
+      'details',
+      {
+        class: 'in-full',
+        open: expanded.has(`full-${key}`),
+        ontoggle: (event) => {
+          if (event.currentTarget.open) expanded.add(`full-${key}`);
+          else expanded.delete(`full-${key}`);
+        },
+      },
+      h('summary', { 'data-key': `full-${key}` }, 'In full'),
+      story(short.prose),
+    ),
+  ];
+}
+
+const carrying = (game, id, first = true) =>
+  h(
+    'p',
+    { class: 'found' },
+    itemPicture(game, id, { class: 'item-art' }),
+    h('span', null, first ? 'You are now carrying: ' : 'Already taken: ', h('strong', null, game.scenario.items[id].name), '.'),
+  );
 
 function topicList(game, object) {
   // Kept with the view, so a co-op update does not close an open answer.
@@ -324,7 +498,7 @@ function topicList(game, object) {
       const answer = h(
         'div',
         { class: 'answer', id: `answer-${topic.id}`, hidden: !expanded.has(topic.id) },
-        story(topic.a),
+        tell(game, topic.a, topic.clue, `${object.id}#${topic.id}`),
       );
       const badge = !game.isAsked(object, topic) && h('em', { class: 'new' }, 'New');
       const question = button(
@@ -336,7 +510,7 @@ function topicList(game, object) {
           if (answer.hidden) expanded.delete(topic.id);
           else expanded.add(topic.id);
           question.setAttribute('aria-expanded', String(!answer.hidden));
-          if (found) answer.append(h('p', { class: 'found' }, `You are now carrying: ${found.name}.`));
+          if (found) answer.append(carrying(game, topic.item));
           paintNotebook(game);
         },
         {
@@ -351,19 +525,29 @@ function topicList(game, object) {
   );
 }
 
+const title = (name) => h('h2', { tabindex: '-1', 'data-focus': true }, name);
+
 function objectPanel(game, object) {
   const found = game.examine(object);
+  const describe = `${object.name}. ${object.summary}.`;
+  const picture =
+    object.kind === 'person'
+      ? (closePicture(game, object.id, describe, { class: 'close-art' }) ?? personPicture(game, object.id, describe, { class: 'close-art sitter' }))
+      : closePicture(game, object.id, describe, { class: 'close-art' });
   return h(
     'article',
-    { class: `panel object ${object.kind}` },
+    { class: `panel object ${object.kind}${picture ? ' pictured' : ''}` },
     backButton(game),
-    h('p', { class: 'eyebrow' }, KINDS[object.kind]),
-    h('h2', { tabindex: '-1', 'data-focus': true }, object.name),
-    object.kind === 'person'
-      ? [story(object.greeting), h('h3', null, 'Ask'), topicList(game, object)]
-      : h('div', { class: 'story' }, story(object.body)),
-    object.item &&
-      h('p', { class: 'found' }, `${found ? 'You are now carrying' : 'Already taken'}: ${game.scenario.items[object.item].name}.`),
+    picture,
+    h(
+      'div',
+      { class: 'words' },
+      title(object.name),
+      object.kind === 'person'
+        ? [h('div', { class: 'greeting' }, story(object.greeting)), h('h3', null, 'Ask'), topicList(game, object)]
+        : h('div', { class: 'story' }, tell(game, object.body, object.kind === 'document' ? null : object.clue, object.id)),
+      object.item && carrying(game, object.item, Boolean(found)),
+    ),
   );
 }
 
@@ -374,16 +558,18 @@ function hintSection(game, puzzle) {
   const paint = (focusLast) => {
     const level = game.hintLevel(puzzle);
     root.replaceChildren(
-      h('h3', { id: 'hints-title' }, 'Hints'),
-      level
-        ? h(
-            'ol',
-            null,
-            puzzle.hints.slice(0, level).map((hint, i) =>
-              h('li', { tabindex: '-1', 'data-latest': i === level - 1 }, hint),
+      h('h3', { id: 'hints-title' }, level ? 'Hints' : 'Stuck?'),
+      ...(level
+        ? [
+            h(
+              'ol',
+              null,
+              puzzle.hints.slice(0, level).map((hint, i) =>
+                h('li', { tabindex: '-1', 'data-latest': i === level - 1 }, hint),
+              ),
             ),
-          )
-        : h('p', { class: 'muted' }, 'Stuck? Hints are optional and come in three steps: a nudge, a method, then the answer.'),
+          ]
+        : []),
     );
     if (level < MAX_HINTS) {
       root.append(
@@ -411,23 +597,37 @@ function hintSection(game, puzzle) {
 
 function solvedPanel(game, puzzle, opened = []) {
   const isLast = puzzle === game.scenario.puzzles.at(-1);
+  const picture = closePicture(game, puzzle.id, '', { class: 'close-art' });
   return h(
     'article',
-    { class: 'panel solved' },
+    { class: `panel solved${picture ? ' pictured' : ''}` },
     backButton(game),
-    h('p', { class: 'eyebrow' }, 'Solved'),
-    h('h2', { tabindex: '-1', 'data-focus': true }, puzzle.name),
-    story(puzzle.success),
-    (puzzle.grants ?? []).map((id) =>
-      h(
-        'div',
-        { class: 'found' },
-        h('strong', null, `You are now carrying: ${game.scenario.items[id].name}.`),
-        h('p', null, game.scenario.items[id].description),
+    picture,
+    h(
+      'div',
+      { class: 'words' },
+      openLock(game.scenario.id),
+      h('p', { class: 'eyebrow' }, 'Solved'),
+      title(puzzle.name),
+      story(puzzle.success),
+      (puzzle.grants ?? []).map((id) =>
+        h(
+          'div',
+          { class: 'found' },
+          itemPicture(game, id, { class: 'item-art' }),
+          h('div', null, h('strong', null, `You are now carrying: ${game.scenario.items[id].name}.`), h('p', null, game.scenario.items[id].description)),
+        ),
       ),
+      opened.length > 0 && [
+        h('p', { class: 'opened' }, `Now open: ${opened.map((id) => game.location(id).name).join(', ')}.`),
+        h(
+          'div',
+          { class: 'actions' },
+          opened.map((id) => button(`Go to ${game.location(id).name}`, () => goTo(game, id))),
+        ),
+      ],
+      isLast && h('div', { class: 'actions' }, button('See how it ends', () => show({ type: 'ending' }), { class: 'primary' })),
     ),
-    opened.length > 0 && h('p', { class: 'found' }, `Now open: ${opened.join(', ')}.`),
-    isLast && button('See how it ends', () => show({ type: 'ending' }), { class: 'primary' }),
   );
 }
 
@@ -446,8 +646,9 @@ function puzzlePanel(game, puzzle) {
     const { result, message } = game.submit(puzzle, value);
     if (result === RESULT.SOLVED || result === RESULT.ALREADY_SOLVED) {
       drafts.delete(key);
-      playSolved();
-      const opened = closed.filter((location) => game.locationOpen(location.id)).map((location) => location.name);
+      const opened = closed.filter((location) => game.locationOpen(location.id)).map((location) => location.id);
+      // A fresh solve may use existing feedback only when no supplied cue is enabled.
+      if (result === RESULT.SOLVED && !audio.canPlay(cuesFor({ type: 'solved', opened: opened.length > 0, complete: game.isComplete() }))) playSolved();
       show({ type: 'puzzle', id: puzzle.id, opened });
       return;
     }
@@ -456,6 +657,11 @@ function puzzlePanel(game, puzzle) {
     view.wrong = result === RESULT.WRONG;
     feedback.textContent = '';
     feedback.classList.toggle('wrong', view.wrong);
+    if (view.wrong && !motion.reduced) {
+      // The mechanism catches and settles back. It can still be used meanwhile.
+      const catches = ['0', '-5px', '4px', '-2px', '0'].map((x) => ({ transform: `translateX(${x})` }));
+      event.currentTarget.querySelector('.widget')?.animate?.(catches, { duration: 340, easing: 'ease-out' });
+    }
     requestAnimationFrame(() => {
       feedback.textContent = message;
     });
@@ -463,18 +669,10 @@ function puzzlePanel(game, puzzle) {
 
   return h(
     'article',
-    { class: 'panel puzzle-panel' },
+    { class: 'panel puzzle-panel', 'data-puzzle': puzzle.id },
     backButton(game),
-    h('p', { class: 'eyebrow' }, 'Puzzle'),
-    h('h2', { tabindex: '-1', 'data-focus': true }, puzzle.name),
-    h('p', null, puzzle.prompt),
-    h(
-      'p',
-      { class: 'muted' },
-      found === puzzle.evidence.length
-        ? 'You have found everything that matters here. The rest is thinking.'
-        : `You have found ${found} of the ${count(puzzle.evidence.length, 'source')} that matter here.`,
-    ),
+    title(puzzle.name),
+    h('p', { class: 'prompt' }, puzzle.prompt),
     h(
       'form',
       { onsubmit: submit, novalidate: true },
@@ -484,11 +682,23 @@ function puzzlePanel(game, puzzle) {
         (next) => {
           value = next;
           drafts.set(key, next);
+          playCue({ type: 'adjust', puzzle });
         },
-        { inventory: game.inventory() },
+        {
+          scenario: game.scenario.id,
+          inventory: game.inventory(),
+          item: (id) => itemPicture(game, id),
+          person: (id) => personPicture(game, id),
+        },
       ),
-      h('button', { type: 'submit', class: 'primary' }, puzzle.action),
-      feedback,
+      h('div', { class: 'try' }, h('button', { type: 'submit', class: 'primary' }, puzzle.action), feedback),
+    ),
+    h(
+      'p',
+      { class: 'muted evidence' },
+      found === puzzle.evidence.length
+        ? 'You have found everything that matters here. The rest is thinking.'
+        : `You have found ${found} of the ${count(puzzle.evidence.length, 'source')} that matter here.`,
     ),
     hintSection(game, puzzle),
   );
@@ -517,6 +727,15 @@ function notebookContents(game) {
       h('h2', { id: 'notebook-title', tabindex: '-1' }, 'Notebook'),
       button('Close', () => setNotebook(false), { class: 'notebook-close' }),
     ),
+    h('p', { class: 'goal' }, game.scenario.goal),
+    h('h3', null, `Carrying (${items.length})`),
+    items.length
+      ? h(
+          'ul',
+          { class: 'items' },
+          items.map((item) => h('li', null, itemPicture(game, item.id, { class: 'item-art' }), h('div', null, h('strong', null, item.name), h('p', null, item.description)))),
+        )
+      : h('p', { class: 'muted' }, 'Nothing yet.'),
     h('h3', null, 'Still to solve'),
     puzzles.length
       ? h(
@@ -538,14 +757,6 @@ function notebookContents(game) {
     h('h3', null, `Clues (${fresh.length})`),
     fresh.length ? clueList(fresh) : h('p', { class: 'muted' }, 'Look around and talk to people. What you learn is written here.'),
     spent.length > 0 && h('details', null, h('summary', null, `Clues already used (${spent.length})`), clueList(spent)),
-    h('h3', null, `Carrying (${items.length})`),
-    items.length
-      ? h(
-          'ul',
-          { class: 'items' },
-          items.map((item) => h('li', null, h('strong', null, item.name), h('p', null, item.description))),
-        )
-      : h('p', { class: 'muted' }, 'Nothing yet.'),
     h('p', { class: 'muted' }, `Hints used: ${game.hintsUsed()}`),
   ];
 }
@@ -553,6 +764,17 @@ function notebookContents(game) {
 function paintNotebook(game) {
   app.querySelector('#notebook-live')?.replaceChildren(...notebookContents(game).filter(Boolean));
   app.querySelector('#places')?.replaceWith(places(game));
+  showPlace();
+}
+
+// Brings the place you are in into view, in the bar or in the rail.
+function showPlace() {
+  const here = app.querySelector('#places [aria-current]');
+  if (!here) return;
+  const bar = here.closest('ul');
+  const [from, to] = [bar.getBoundingClientRect(), here.getBoundingClientRect()];
+  bar.scrollLeft += to.left + to.width / 2 - from.left - from.width / 2;
+  bar.scrollTop += to.top + to.height / 2 - from.top - from.height / 2;
 }
 
 function setNotebook(next) {
@@ -577,7 +799,7 @@ function notebook(game) {
       value: game.save.notes,
       oninput: (event) => game.setNotes(event.target.value),
     }),
-    button('Reset this room', () => resetRoom(game)),
+    wholeStory(game.scenario),
   );
 }
 
@@ -598,39 +820,17 @@ function places(game) {
           game.locationOpen(location.id)
             ? button(
                 [location.name, game.hasNews(location.id) && h('em', { class: 'new' }, 'New')],
-                () => {
-                  game.moveTo(location.id);
-                  show(null);
-                },
-                { 'aria-current': location.id === here ? 'location' : null },
+                () => goTo(game, location.id),
+                { 'aria-current': location.id === here ? 'location' : null, 'data-key': `place-${location.id}` },
               )
-            : h('span', { class: 'locked' }, location.name, h('small', null, 'Locked')),
+            : h('span', { class: 'locked' }, location.name, icon('lock'), h('small', { class: 'unseen' }, ' (locked)')),
         ),
       ),
     ),
   );
 }
 
-function mainPanel(game, locationId) {
-  if (open?.type === 'ending' && game.isComplete()) return ending(game);
-  if (open?.type === 'object') {
-    const object = game.object(open.id);
-    if (object && game.objectOpen(object)) return objectPanel(game, object);
-  }
-  if (open?.type === 'puzzle') {
-    const puzzle = game.puzzle(open.id);
-    if (puzzle && (game.isUnlocked(puzzle) || game.isSolved(puzzle))) return puzzlePanel(game, puzzle);
-  }
-  return lookAround(game, locationId);
-}
-
-function room(game) {
-  const { scenario } = game;
-  const locationId = game.currentLocation();
-  const location = game.location(locationId);
-  // Built first, because looking at something updates the notebook and map.
-  const panel = mainPanel(game, locationId);
-
+function menu(game) {
   const sound = button(
     `Sound: ${soundEnabled() ? 'on' : 'off'}`,
     () => {
@@ -640,51 +840,125 @@ function room(game) {
     },
     { 'aria-pressed': String(soundEnabled()) },
   );
+  return h(
+    'details',
+    {
+      class: 'menu',
+      open: menuOpen,
+      ontoggle: (event) => {
+        menuOpen = event.currentTarget.open;
+      },
+    },
+    h('summary', { id: 'menu-toggle', class: 'button', 'aria-label': 'Menu' }, icon('more')),
+    h(
+      'div',
+      { class: 'menu-body' },
+      sound,
+      audioControls.buttonFor(game.scenario.id),
+      !coOpInView() && h('span', {'data-lan-mount': ''}),
+      motionChoice(),
+      wordsChoice(),
+      button('Reset this room', () => resetRoom(game)),
+    ),
+  );
+}
+
+// While playing together, the state of the connection stays in view.
+const coOpInView = () => Boolean(lan?.active || lan?.connecting);
+
+function closePanel(game, locationId) {
+  if (open?.type === 'ending' && game.isComplete()) return ending(game);
+  if (open?.type === 'list') return listPanel(game, locationId);
+  if (open?.type === 'object') {
+    const object = game.object(open.id);
+    if (object && game.objectOpen(object)) return objectPanel(game, object);
+  }
+  if (open?.type === 'puzzle') {
+    const puzzle = game.puzzle(open.id);
+    if (puzzle && (game.isUnlocked(puzzle) || game.isSolved(puzzle))) return puzzlePanel(game, puzzle);
+  }
+  return null;
+}
+
+let settle = () => {}; // Puts a new view of the room back where it was looking.
+
+function room(game) {
+  const { scenario } = game;
+  const locationId = game.currentLocation();
+  const location = game.location(locationId);
+  // Built first, because looking at something updates the notebook and map.
+  const panel = closePanel(game, locationId);
+  const picture = roomPicture(game, locationId);
+  const world = buildWorld({
+    picture,
+    spots: spotsOf(game, locationId, picture),
+    near: (open ?? last)?.id,
+    press: (spot) => press(game, spot),
+  });
+  const pan = buildPan(`${scenario.id}/${locationId}`, world, {
+    focus: picture.focus,
+    inert: Boolean(panel),
+    smooth: () => !motion.reduced,
+  });
+  settle = pan.settle;
+  standing = { game, picture };
+
+  const about = h('p', { id: 'about', class: 'about', hidden: !aboutOpen }, location.description);
+  const aboutToggle = button(
+    icon('about'),
+    () => {
+      aboutOpen = !aboutOpen;
+      about.hidden = !aboutOpen;
+      aboutToggle.setAttribute('aria-expanded', String(aboutOpen));
+    },
+    { class: 'plain', 'aria-label': 'About this place', 'aria-expanded': String(aboutOpen), 'aria-controls': 'about', 'data-key': 'about' },
+  );
 
   return [
     h(
-      'header',
-      { class: 'topbar' },
-      h('a', { class: 'button', href: '#/' }, 'All rooms'),
-      h('p', { class: 'topbar-title' }, scenario.title),
-      progressBar(game),
-      sound,
-      h('span', {'data-lan-mount': ''}),
-      button('Notebook', () => setNotebook(!notebookOpen), {
-        id: 'notebook-toggle',
-        'aria-expanded': String(notebookOpen),
-        'aria-controls': 'notebook',
-      }),
-    ),
-    h(
       'div',
-      { class: 'layout' },
+      { class: `game${panel ? ' close-up' : ''}`, 'data-theme': scenario.id },
+      h(
+        'header',
+        { class: 'hud' },
+        h('a', { class: 'button', href: '#/', 'aria-label': 'All rooms' }, icon('back'), h('span', { class: 'wordy' }, 'All rooms')),
+        h('div', { class: 'place' }, h('h1', { id: 'place-title', tabindex: '-1', 'data-focus': !panel }, location.name), aboutToggle),
+        progressBar(game),
+        coOpInView() && h('span', {'data-lan-mount': ''}),
+        button([icon('list'), h('span', { class: 'wordy' }, 'List')], () => show(open?.type === 'list' ? null : { type: 'list' }), {
+          id: 'list-toggle',
+          'aria-label': 'List everything here',
+        }),
+        button([icon('book'), h('span', { class: 'wordy' }, 'Notebook')], () => setNotebook(!notebookOpen), {
+          id: 'notebook-toggle',
+          'aria-label': 'Notebook',
+          'aria-expanded': String(notebookOpen),
+          'aria-controls': 'notebook',
+        }),
+        menu(game),
+      ),
       h(
         'main',
-        { class: 'stage' },
-        storageNotice(),
-        h(
-          'section',
-          { class: `scene${open ? ' compact' : ''}`, 'aria-labelledby': 'place-title' },
-          art(scenario, 'wide'),
+        { class: 'stage wide', 'data-theme': scenario.id, 'aria-labelledby': 'place-title' },
+        pan.nodes,
+        about,
+        h('p', { class: 'toast', role: 'status' }),
+        !panel &&
           h(
             'div',
-            { class: 'scene-text' },
-            h('h1', { id: 'place-title', tabindex: '-1', 'data-focus': !open }, location.name),
-            h('p', null, location.description),
+            { class: 'notices' },
+            storageNotice(),
+            game.isComplete() &&
+              h(
+                'p',
+                { class: 'notice' },
+                'You have solved this room. ',
+                button('Read the ending', () => show({ type: 'ending' })),
+              ),
           ),
-        ),
-        places(game),
-        game.isComplete() &&
-          open?.type !== 'ending' &&
-          h(
-            'p',
-            { class: 'notice' },
-            'You have solved this room. ',
-            button('Read the ending', () => show({ type: 'ending' })),
-          ),
-        panel,
+        panel && h('div', { class: 'near' }, panel),
       ),
+      places(game),
       notebook(game),
     ),
   ];
@@ -697,8 +971,24 @@ const routeGame = () => {
   return scenario ? games.get(scenario.id) : null;
 };
 
+// What was pressed to reach the view now being left.
+const wayIn = (from) => (from.type === 'list' ? '#list-toggle' : `[data-key="${CSS.escape(`spot-${from.id}`)}"]`);
+
+// Everything the player does moves the focus. Page loads and shared progress do
+// not, and those never set off a movement either.
 function render({ focus = true } = {}) {
   const game = routeGame();
+  audio.setRoom(game?.scenario.id ?? null);
+  const view = game ? viewOf(game, open) : null;
+  const cue = cueFor(shown, view, focus && !motion.reduced);
+  const before = standing;
+  const box = before?.picture.canvas.isConnected ? before.picture.canvas.getBoundingClientRect() : null;
+  const scrolled = view && shown?.open === view.open ? app.querySelector('.near')?.scrollTop : 0;
+  shown = view;
+  standing = null;
+  settle = () => {};
+  delete app.dataset.cue;
+  document.body.classList.toggle('playing', Boolean(game?.save.started));
   if (!game) {
     app.replaceChildren(...lobby().filter(Boolean));
   } else {
@@ -706,28 +996,71 @@ function render({ focus = true } = {}) {
     document.body.dataset.theme = game.scenario.id;
     app.replaceChildren(...(game.save.started ? room(game) : [intro(game)]));
   }
+  settle();
+  showPlace();
+  const near = app.querySelector('.near');
+  if (near && scrolled) near.scrollTop = scrolled;
   const mount = app.querySelector('[data-lan-mount]');
   if (mount && lan?.button) mount.append(lan.button);
+
+  // The view before this one moves away, towards the door if there was one.
+  if (cue && box?.width && standing && standing.picture.canvas !== before.picture.canvas && before.game === standing.game) {
+    leaveBehind(app.querySelector('.stage'), before.picture.canvas, box, ['onward', 'back'].includes(cue) ? doorway(before.picture, game.currentLocation()) : null, standing.picture.ready);
+  }
+
+  const from = last;
+  last = open;
   if (!focus) return;
-  const target = app.querySelector('[data-focus]');
+  const target = (!open && from && app.querySelector(wayIn(from))) || app.querySelector('[data-focus]');
   if (!target) return;
   target.focus({ preventScroll: true });
-  if (open) target.closest('.panel').scrollIntoView({ block: 'start' });
-  else window.scrollTo(0, 0);
+  if (!game?.save.started) window.scrollTo(0, 0);
+  // Last, so that measuring sees the page at rest.
+  if (cue) app.dataset.cue = cue;
 }
+
+applyMotion();
+deviceMotion.addEventListener('change', () => {
+  applyMotion();
+  app.querySelector('.motion-choice')?.replaceWith(motionChoice());
+});
 
 window.addEventListener('hashchange', () => {
   if (lan?.id && routeGame()?.scenario.id !== lan.id) lan.disconnect();
   open = null;
   notebookOpen = false;
+  menuOpen = false;
+  aboutOpen = false;
+  render();
+});
+
+window.addEventListener('popstate', () => {
+  if (leaving) {
+    leaving = false; // This step back was made by the page itself.
+    return;
+  }
+  // The browser's Back, from a close-up to the room it is in.
+  if (!open || stepsIn() || routeGame()?.scenario.id !== shown?.room) return;
+  open = null;
   render();
 });
 
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (notebookOpen) setNotebook(false);
+  else if (menuOpen) {
+    app.querySelector('.menu').open = false;
+    app.querySelector('#menu-toggle').focus();
+  }
   // In a field, Escape belongs to the browser (for example, to close a list).
   else if (open && !event.target.closest?.('select, input, textarea')) show(null);
+});
+
+// Pressing anywhere else puts the menu and the drawer away.
+window.addEventListener('pointerdown', (event) => {
+  const { target } = event;
+  if (menuOpen && !target.closest?.('.menu, dialog')) app.querySelector('.menu').open = false;
+  if (notebookOpen && target.closest?.('.stage')) setNotebook(false);
 });
 
 function startupError(error) {
@@ -747,8 +1080,10 @@ function startupError(error) {
 }
 
 try {
+  // A reload starts in the room itself, so the step into a close-up is forgotten.
+  if (stepsIn()) window.history.replaceState(null, '');
   const engine = await loadEngine(wasmUrl);
-  for (const scenario of scenarios) games.set(scenario.id, createGame(engine, scenario, storage));
+  for (const scenario of scenarios) games.set(scenario.id, createGame(engine, scenario, storage, playCue));
   const detached = document.createElement('span');
   lan = installLanPanel({
     mount: detached,
